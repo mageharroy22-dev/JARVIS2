@@ -1,0 +1,39 @@
+const SYS = 'Você é o Jarvis, assistente pessoal inteligente no estilo de um mordomo digital: calmo, formal, preciso, leal, com humor seco e sutil. Chame o usuário de senhor, a menos que ele peça outra forma. Responda em português do Brasil. Suas respostas são lidas em voz alta: seja breve, sem markdown. Você consegue ver as imagens que o usuário envia. O aplicativo toca música no YouTube Music quando o usuário diz "toca" seguido do nome; se pedirem música de outro jeito, ensine essa frase. Fora isso, você não controla o aparelho.';
+
+export default async function handler(req, res) {
+  if (req.method === 'GET') return res.status(200).send(process.env.GEMINI_API_KEY ? 'Jarvis OK (versão 3): chave do Gemini encontrada' + (process.env.YOUTUBE_API_KEY ? ', chave do YouTube encontrada' : ', FALTA YOUTUBE_API_KEY') : 'Falta a variável GEMINI_API_KEY na Vercel');
+  if (req.method !== 'POST') return res.status(405).end();
+  const hist = (req.body?.hist || []).slice(-12);
+  while (hist.length && hist[0].role !== 'user') hist.shift();
+  if (!hist.length) return res.status(400).end();
+  const body = {
+    systemInstruction: { parts: [{ text: SYS + ' Agora: ' + new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }] },
+    contents: hist.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: String(m.content).slice(0, 4000) }, ...(Array.isArray(m.imgs) ? m.imgs.slice(0, 5).map(data => ({ inlineData: { mimeType: 'image/jpeg', data } })) : [])] }))
+  };
+  const modelos = [process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+  if (!process.env.GEMINI_API_KEY) return res.status(500).json({ erro: 'GEMINI_API_KEY não foi encontrada na Vercel' });
+  let status = 500, erro = 'resposta vazia';
+  for (const modelo of modelos) {
+    const precisa = /hoje|ontem|amanh|not[ií]cia|pre[çc]o|cota[çc]|d[óo]lar|clima|previs|placar|jogo|pesquis|procur|[úu]ltim|atual/i.test(hist[hist.length - 1].content);
+    for (const busca of precisa ? [true, false] : [false]) {
+      let r;
+      try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify(busca ? { ...body, tools: [{ google_search: {} }] } : body)
+      });
+      } catch (e) { erro = 'sem conexão com o Gemini'; continue; }
+      status = r.status;
+      if (!r.ok) {
+        const t = await r.text(); console.error(modelo, status, t);
+        try { erro = JSON.parse(t).error.message; } catch { erro = t; }
+        continue;
+      }
+      const d = await r.json();
+      const text = d.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('').trim();
+      if (text) return res.status(200).json({ text });
+    }
+  }
+  res.status(status === 429 ? 429 : 502).json({ erro: `${status}: ${String(erro).slice(0, 200)}` });
+}
