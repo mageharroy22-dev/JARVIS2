@@ -33,8 +33,9 @@ label{color:var(--mut);font-size:14px;margin-right:8px}
 <main>
 <div id="core"><canvas id="waves" width="500" height="500" aria-hidden="true"></canvas><button id="orb" aria-label="Falar com o Jarvis">.</button></div>
 <div id="st">Toque no núcleo para falar</div>
+<div class="row"><select class="b" id="cv" aria-label="Conversas" style="flex:1;min-width:0"></select><button class="b" id="nova">+ Nova conversa</button></div>
 <div id="log" aria-live="polite"></div>
-<div class="row"><input type="text" id="in" placeholder="Ou digite aqui…"><button class="b" id="send">Enviar</button></div>
+<div class="row"><button class="b" id="anexar" aria-label="Enviar foto">📷</button><input type="file" id="foto" accept="image/*" hidden><input type="text" id="in" placeholder="Ou digite aqui…"><button class="b" id="send">Enviar</button></div>
 </main>
 <script>
 const $=id=>document.getElementById(id),orb=$('orb'),log=$('log'),inp=$('in');
@@ -42,9 +43,43 @@ let hist=[],rec=null,busy=false,awake=false,ligado=false,ac=null,an=null,vez=0;
 const player=new Audio(),syn=window.speechSynthesis;
 const ler=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-try{hist=JSON.parse(ler('jarvis')||'[]')}catch(e){}
 function add(t,u){const d=document.createElement('div');d.className='m'+(u?' u':'');d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-hist.forEach(m=>add(m.content,m.role==='user'));
+let convs=[],atual=null,foto=null;
+try{convs=JSON.parse(ler('jarvisConvs')||'[]')}catch(e){}
+if(!convs.length){let h=[];try{h=JSON.parse(ler('jarvis')||'[]')}catch(e){}convs=[{id:Date.now(),titulo:h[0]?h[0].content.slice(0,35):'Nova conversa',hist:h}]}
+function salvar(){gravar('jarvisConvs',JSON.stringify(convs.slice(0,30).map(c=>({...c,hist:c.hist.slice(-40).map(({img,...m})=>m)}))))}
+function listar(){const s=$('cv');s.textContent='';convs.forEach(c=>s.add(new Option(c.titulo,c.id)));s.value=atual.id}
+function abrir(c){atual=c;hist=c.hist;log.textContent='';hist.forEach(m=>add(m.content,m.role==='user'));listar()}
+function novaConversa(){if(busy)return;if(atual.hist.length){const c={id:Date.now(),titulo:'Nova conversa',hist:[]};convs.unshift(c);abrir(c);salvar()}}
+$('nova').onclick=novaConversa;
+$('cv').onchange=()=>{const c=convs.find(c=>c.id==$('cv').value);if(c&&!busy)abrir(c);else listar()};
+abrir(convs[0]);
+$('anexar').onclick=()=>$('foto').click();
+$('foto').onchange=()=>{
+ const f=$('foto').files[0];$('foto').value='';if(!f)return;
+ const i=new Image();
+ i.onload=()=>{const k=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;
+  c.getContext('2d').drawImage(i,0,0,c.width,c.height);foto=c.toDataURL('image/jpeg',.8).split(',')[1];URL.revokeObjectURL(i.src);
+  $('anexar').textContent='📷✓';inp.placeholder='Pergunte sobre a foto…'};
+ i.onerror=()=>add('Não consegui abrir essa imagem.');
+ i.src=URL.createObjectURL(f);
+};
+function musica(text){
+ const m=text.match(/^(?:jarvis[,!.]?\s*)?(?:pode\s+)?(?:toca|toque|tocar|coloca|coloque|colocar|bota|bote|põe|ponha)\s+(.+?)[.!?]*$/i);
+ if(!m||!(/youtube|m[uú]sica/i.test(text)||/^(?:jarvis[,!.]?\s*)?(toca|toque)\b/i.test(text)))return false;
+ const q=m[1].replace(/\b(para|pra) tocar\b/ig,'').replace(/\bno (youtube( music)?|spotify)\b/ig,'').replace(/^\s*(a|uma|alguma)?\s*m[uú]sica\s*(d[aeo]\s+)?/i,'').trim();
+ if(!q)return false;
+ add(text,true);const el=add('Procurando “'+q+'” no YouTube Music… ');inp.value='';
+ hist.push({role:'user',content:text},{role:'assistant',content:'Abri '+q+' no YouTube Music.'});salvar();
+ tocarMusica(q,el);
+ return true;
+}
+async function tocarMusica(q,el){
+ let url='https://music.youtube.com/search?q='+encodeURIComponent(q);
+ try{const d=await(await fetch('/api/yt?q='+encodeURIComponent(q))).json();if(d.id)url='https://music.youtube.com/watch?v='+d.id}catch(e){}
+ const a=document.createElement('a');a.href=url;a.target='_blank';a.textContent='▶ Abrir no YouTube Music';a.style.color='var(--ac)';el.appendChild(a);
+ if(!window.open(url,'_blank'))location.assign(url);
+}
 function state(c,t){orb.className=c;$('st').textContent=t||'Toque no núcleo para falar'}
 const api=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function liberar(){
@@ -70,15 +105,22 @@ async function speak(text){
  }catch(e){if(n===vez)reserva(text)}
 }
 async function ask(text){
- text=text.trim();if(!text||busy)return;
+ text=text.trim();if(!text&&foto)text='O que há nesta imagem?';
+ if(!text||busy)return;
+ if(!foto&&/^(jarvis[,!.]?\s*)?nova conversa[.!]?$/i.test(text)){novaConversa();inp.value='';speak('Nova conversa, senhor.');return}
+ if(!foto&&musica(text))return;
  busy=true;awake=false;calar();rec&&rec.abort();inp.value='';add(text,true);
- const el=add('…');state('pensando','Pensando…');
- hist.push({role:'user',content:text});
+ const el=add('…');
+ state('pensando','Pensando…');
+ const msg={role:'user',content:text};
+ if(foto){msg.img=foto;foto=null;$('anexar').textContent='📷';inp.placeholder='Ou digite aqui…';el.previousSibling.textContent='📷 '+text}
+ hist.push(msg);
+ if(atual.titulo==='Nova conversa'){atual.titulo=text.slice(0,35);listar()}
  try{
-  const r=await api('/api/chat',{hist:hist.slice(-12)});
+  const r=await api('/api/chat',{hist:(u=>u.map(m=>m.img&&m!==u.filter(x=>x.img).pop()?{role:m.role,content:m.content}:m))(hist.slice(-12))});
   if(!r.ok){const j=await r.json().catch(()=>({}));throw j.erro||('erro '+r.status+' no servidor')}
   const d=await r.json();el.textContent=d.text;log.scrollTop=log.scrollHeight;
-  hist.push({role:'assistant',content:d.text});gravar('jarvis',JSON.stringify(hist.slice(-20)));
+  hist.push({role:'assistant',content:d.text});salvar();
   busy=false;speak(d.text);
  }catch(e){
   hist.pop();busy=false;state('');
