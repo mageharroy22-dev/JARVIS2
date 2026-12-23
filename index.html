@@ -34,6 +34,7 @@ label{color:var(--mut);font-size:14px;margin-right:8px}
 <div id="core"><canvas id="waves" width="500" height="500" aria-hidden="true"></canvas><button id="orb" aria-label="Falar com o Jarvis">.</button></div>
 <div id="st">Toque no núcleo para falar</div>
 <div class="row"><select class="b" id="cv" aria-label="Conversas" style="flex:1;min-width:0"></select><button class="b" id="nova">+ Nova conversa</button></div>
+<div id="previa" class="row"></div>
 <div id="log" aria-live="polite"></div>
 <div class="row"><button class="b" id="anexar" aria-label="Enviar foto">📷</button><input type="file" id="foto" accept="image/*" multiple hidden><input type="text" id="in" placeholder="Ou digite aqui…"><button class="b" id="send">Enviar</button></div>
 </main>
@@ -47,6 +48,7 @@ function add(t,u){const d=document.createElement('div');d.className='m'+(u?' u':
 let convs=[],atual=null,fotos=[];
 try{convs=JSON.parse(ler('jarvisConvs')||'[]')}catch(e){}
 if(!convs.length){let h=[];try{h=JSON.parse(ler('jarvis')||'[]')}catch(e){}convs=[{id:Date.now(),titulo:h[0]?h[0].content.slice(0,35):'Nova conversa',hist:h}]}
+const miniatura=(b,onde)=>{const i=document.createElement('img');i.src='data:image/jpeg;base64,'+b;i.alt='Foto enviada';i.style.cssText='display:block;max-width:100%;max-height:160px;border-radius:8px;margin-top:6px';onde.appendChild(i)};
 function salvar(){gravar('jarvisConvs',JSON.stringify(convs.slice(0,30).map(c=>({...c,hist:c.hist.slice(-40).map(({imgs,...m})=>m)}))))}
 function listar(){const s=$('cv');s.textContent='';convs.forEach(c=>s.add(new Option(c.titulo,c.id)));s.value=atual.id}
 function abrir(c){atual=c;hist=c.hist;log.textContent='';hist.forEach(m=>add(m.content,m.role==='user'));listar()}
@@ -65,6 +67,7 @@ $('foto').onchange=async()=>{
  const arqs=[...$('foto').files];$('foto').value='';
  for(const f of arqs){if(fotos.length>=5){add('Máximo de 5 fotos por mensagem.');break}try{fotos.push(await reduzir(f))}catch(e){add('Não consegui abrir uma das imagens.')}}
  if(fotos.length){$('anexar').textContent='📷 '+fotos.length;inp.placeholder='Pergunte sobre as fotos…'}
+ $('previa').textContent='';fotos.forEach(b=>{miniatura(b,$('previa'));$('previa').lastChild.style.maxHeight='60px'});
 };
 function musica(text){
  const t=text.trim().replace(/[.!?]+$/,'').replace(/^(jarvis|ei|ok)[,!.]?\s+/i,'').replace(/^(por favor[, ]+)?(você )?(pode |consegue |poderia )?(me )?/i,'');
@@ -116,7 +119,7 @@ async function ask(text){
  const el=add('…');
  state('pensando','Pensando…');
  const msg={role:'user',content:text};
- if(fotos.length){msg.imgs=fotos;fotos=[];$('anexar').textContent='📷';inp.placeholder='Ou digite aqui…';el.previousSibling.textContent='📷 '+msg.imgs.length+' · '+text}
+ if(fotos.length){msg.imgs=fotos;fotos=[];$('anexar').textContent='📷';inp.placeholder='Ou digite aqui…';$('previa').textContent='';msg.imgs.forEach(b=>miniatura(b,el.previousSibling));log.scrollTop=log.scrollHeight}
  hist.push(msg);
  if(atual.titulo==='Nova conversa'){atual.titulo=text.slice(0,35);listar()}
  try{
