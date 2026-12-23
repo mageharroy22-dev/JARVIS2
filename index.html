@@ -35,7 +35,7 @@ label{color:var(--mut);font-size:14px;margin-right:8px}
 <div id="st">Toque no núcleo para falar</div>
 <div class="row"><select class="b" id="cv" aria-label="Conversas" style="flex:1;min-width:0"></select><button class="b" id="nova">+ Nova conversa</button></div>
 <div id="log" aria-live="polite"></div>
-<div class="row"><button class="b" id="anexar" aria-label="Enviar foto">📷</button><input type="file" id="foto" accept="image/*" hidden><input type="text" id="in" placeholder="Ou digite aqui…"><button class="b" id="send">Enviar</button></div>
+<div class="row"><button class="b" id="anexar" aria-label="Enviar foto">📷</button><input type="file" id="foto" accept="image/*" multiple hidden><input type="text" id="in" placeholder="Ou digite aqui…"><button class="b" id="send">Enviar</button></div>
 </main>
 <script>
 const $=id=>document.getElementById(id),orb=$('orb'),log=$('log'),inp=$('in');
@@ -44,10 +44,10 @@ const player=new Audio(),syn=window.speechSynthesis;
 const ler=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 function add(t,u){const d=document.createElement('div');d.className='m'+(u?' u':'');d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-let convs=[],atual=null,foto=null;
+let convs=[],atual=null,fotos=[];
 try{convs=JSON.parse(ler('jarvisConvs')||'[]')}catch(e){}
 if(!convs.length){let h=[];try{h=JSON.parse(ler('jarvis')||'[]')}catch(e){}convs=[{id:Date.now(),titulo:h[0]?h[0].content.slice(0,35):'Nova conversa',hist:h}]}
-function salvar(){gravar('jarvisConvs',JSON.stringify(convs.slice(0,30).map(c=>({...c,hist:c.hist.slice(-40).map(({img,...m})=>m)}))))}
+function salvar(){gravar('jarvisConvs',JSON.stringify(convs.slice(0,30).map(c=>({...c,hist:c.hist.slice(-40).map(({imgs,...m})=>m)}))))}
 function listar(){const s=$('cv');s.textContent='';convs.forEach(c=>s.add(new Option(c.titulo,c.id)));s.value=atual.id}
 function abrir(c){atual=c;hist=c.hist;log.textContent='';hist.forEach(m=>add(m.content,m.role==='user'));listar()}
 function novaConversa(){if(busy)return;if(atual.hist.length){const c={id:Date.now(),titulo:'Nova conversa',hist:[]};convs.unshift(c);abrir(c);salvar()}}
@@ -55,19 +55,22 @@ $('nova').onclick=novaConversa;
 $('cv').onchange=()=>{const c=convs.find(c=>c.id==$('cv').value);if(c&&!busy)abrir(c);else listar()};
 abrir(convs[0]);
 $('anexar').onclick=()=>$('foto').click();
-$('foto').onchange=()=>{
- const f=$('foto').files[0];$('foto').value='';if(!f)return;
+const reduzir=f=>new Promise((ok,erro)=>{
  const i=new Image();
  i.onload=()=>{const k=Math.min(1,1024/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;
-  c.getContext('2d').drawImage(i,0,0,c.width,c.height);foto=c.toDataURL('image/jpeg',.8).split(',')[1];URL.revokeObjectURL(i.src);
-  $('anexar').textContent='📷✓';inp.placeholder='Pergunte sobre a foto…'};
- i.onerror=()=>add('Não consegui abrir essa imagem.');
- i.src=URL.createObjectURL(f);
+  c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL('image/jpeg',.75).split(',')[1])};
+ i.onerror=erro;i.src=URL.createObjectURL(f);
+});
+$('foto').onchange=async()=>{
+ const arqs=[...$('foto').files];$('foto').value='';
+ for(const f of arqs){if(fotos.length>=5){add('Máximo de 5 fotos por mensagem.');break}try{fotos.push(await reduzir(f))}catch(e){add('Não consegui abrir uma das imagens.')}}
+ if(fotos.length){$('anexar').textContent='📷 '+fotos.length;inp.placeholder='Pergunte sobre as fotos…'}
 };
 function musica(text){
- const m=text.match(/^(?:jarvis[,!.]?\s*)?(?:pode\s+)?(?:toca|toque|tocar|coloca|coloque|colocar|bota|bote|põe|ponha)\s+(.+?)[.!?]*$/i);
- if(!m||!(/youtube|m[uú]sica/i.test(text)||/^(?:jarvis[,!.]?\s*)?(toca|toque)\b/i.test(text)))return false;
- const q=m[1].replace(/\b(para|pra) tocar\b/ig,'').replace(/\bno (youtube( music)?|spotify)\b/ig,'').replace(/^\s*(a|uma|alguma)?\s*m[uú]sica\s*(d[aeo]\s+)?/i,'').trim();
+ const t=text.trim().replace(/[.!?]+$/,'').replace(/^(jarvis|ei|ok)[,!.]?\s+/i,'').replace(/^(por favor[, ]+)?(você )?(pode |consegue |poderia )?(me )?/i,'');
+ const m=t.match(/^(toca|toque|tocar|coloca|coloque|colocar|bota|bote|botar|põe|ponha|quero ouvir|quero escutar)\s+(.+)$/i);
+ if(!m||!(/youtube|spotify|m[uú]sica|para tocar|pra tocar/i.test(t)||/^(toca|toque|tocar|quero ouvir|quero escutar)$/i.test(m[1])))return false;
+ const q=m[2].replace(/\b(para|pra) (eu )?(tocar|ouvir)\b/ig,'').replace(/\bno (youtube( music)?|spotify)\b/ig,'').replace(/\bpor favor\b/ig,'').replace(/^\s*(a|uma|alguma)?\s*m[uú]sica\s*(d[aeo]\s+)?/i,'').replace(/[,\s]+$/,'').trim();
  if(!q)return false;
  add(text,true);const el=add('Procurando “'+q+'” no YouTube Music… ');inp.value='';
  hist.push({role:'user',content:text},{role:'assistant',content:'Abri '+q+' no YouTube Music.'});salvar();
@@ -105,19 +108,19 @@ async function speak(text){
  }catch(e){if(n===vez)reserva(text)}
 }
 async function ask(text){
- text=text.trim();if(!text&&foto)text='O que há nesta imagem?';
+ text=text.trim();if(!text&&fotos.length)text='O que há nas imagens?';
  if(!text||busy)return;
- if(!foto&&/^(jarvis[,!.]?\s*)?nova conversa[.!]?$/i.test(text)){novaConversa();inp.value='';speak('Nova conversa, senhor.');return}
- if(!foto&&musica(text))return;
+ if(!fotos.length&&/^(jarvis[,!.]?\s*)?nova conversa[.!]?$/i.test(text)){novaConversa();inp.value='';speak('Nova conversa, senhor.');return}
+ if(!fotos.length&&musica(text))return;
  busy=true;awake=false;calar();rec&&rec.abort();inp.value='';add(text,true);
  const el=add('…');
  state('pensando','Pensando…');
  const msg={role:'user',content:text};
- if(foto){msg.img=foto;foto=null;$('anexar').textContent='📷';inp.placeholder='Ou digite aqui…';el.previousSibling.textContent='📷 '+text}
+ if(fotos.length){msg.imgs=fotos;fotos=[];$('anexar').textContent='📷';inp.placeholder='Ou digite aqui…';el.previousSibling.textContent='📷 '+msg.imgs.length+' · '+text}
  hist.push(msg);
  if(atual.titulo==='Nova conversa'){atual.titulo=text.slice(0,35);listar()}
  try{
-  const r=await api('/api/chat',{hist:(u=>u.map(m=>m.img&&m!==u.filter(x=>x.img).pop()?{role:m.role,content:m.content}:m))(hist.slice(-12))});
+  const r=await api('/api/chat',{hist:(u=>{const f=u.filter(x=>x.imgs).pop();return u.map(m=>m.imgs&&m!==f?{role:m.role,content:m.content}:m)})(hist.slice(-12))});
   if(!r.ok){const j=await r.json().catch(()=>({}));throw j.erro||('erro '+r.status+' no servidor')}
   const d=await r.json();el.textContent=d.text;log.scrollTop=log.scrollHeight;
   hist.push({role:'assistant',content:d.text});salvar();
