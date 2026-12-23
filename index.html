@@ -122,7 +122,10 @@ async function ask(text){
  try{
   const r=await api('/api/chat',{hist:(u=>{const f=u.filter(x=>x.imgs).pop();return u.map(m=>m.imgs&&m!==f?{role:m.role,content:m.content}:m)})(hist.slice(-12))});
   if(!r.ok){const j=await r.json().catch(()=>({}));throw j.erro||('erro '+r.status+' no servidor')}
-  const d=await r.json();el.textContent=d.text;log.scrollTop=log.scrollHeight;
+  const d=await r.json();
+  const p=d.text.match(/TOCAR:\s*([^\n]+)/i);
+  if(p){const q=p[1].replace(/[*"“”]/g,'').trim();el.textContent='Procurando “'+q+'” no YouTube Music… ';hist.push({role:'assistant',content:'TOCAR: '+q});salvar();busy=false;state('');tocarMusica(q,el);return}
+  el.textContent=d.text;log.scrollTop=log.scrollHeight;
   hist.push({role:'assistant',content:d.text});salvar();
   busy=false;speak(d.text);
  }catch(e){
