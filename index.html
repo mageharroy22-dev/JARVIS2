@@ -28,9 +28,34 @@ input[type=text]{flex:1;min-width:0;background:var(--card);border:1px solid #1d3
 button.b{background:var(--card);color:var(--ac);border:1px solid #1d5878;border-radius:10px;padding:9px 13px;font:inherit;cursor:pointer}
 label{color:var(--mut);font-size:14px;margin-right:8px}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&display=swap" rel="stylesheet">
+<style>
+body{background:radial-gradient(circle at 50% 18%,#0b2942,#02060c 65%)}
+body::before{content:"";position:fixed;inset:-40px;pointer-events:none;background-image:linear-gradient(#38d5ff14 1px,transparent 1px),linear-gradient(90deg,#38d5ff14 1px,transparent 1px);background-size:40px 40px;animation:grade 6s linear infinite}
+@keyframes grade{to{transform:translate(40px,40px)}}
+main{position:relative}
+header{font:800 20px Orbitron,sans-serif;letter-spacing:.35em;text-align:center;color:var(--ac);text-shadow:0 0 14px var(--ac)}
+header small{display:block;font:500 10px Orbitron,sans-serif;letter-spacing:.3em;color:#59f3b0;animation:pisca 2s infinite}
+@keyframes pisca{50%{opacity:.35}}
+#core{height:230px}
+#core::before,#core::after{content:"";position:absolute;border-radius:50%;pointer-events:none;border:2px solid transparent}
+#core::before{width:168px;height:168px;border-top-color:var(--ac);border-bottom-color:var(--ac);animation:gira 4s linear infinite}
+#core::after{width:198px;height:198px;border:1px dashed #38d5ff88;animation:gira 14s linear infinite reverse}
+@keyframes gira{to{transform:rotate(360deg)}}
+#st{font:500 12px Orbitron,sans-serif;letter-spacing:.12em;color:var(--ac)}
+.m{background:#0a1c30cc;border:1px solid #38d5ff44;box-shadow:0 0 12px #38d5ff22;animation:entra .35s ease-out}
+.u{background:#12405ccc}
+@keyframes entra{from{opacity:0;transform:translateY(12px)}}
+.gerando{min-height:70px;background:linear-gradient(100deg,#0a1c30 30%,#1b5a7a 50%,#0a1c30 70%);background-size:300% 100%;animation:varre 1.2s linear infinite}
+@keyframes varre{from{background-position:100% 0}to{background-position:0 0}}
+button.b,input[type=text],select.b{background:#081624;border-color:#38d5ff66;transition:box-shadow .2s}
+button.b:hover,input[type=text]:focus{box-shadow:0 0 14px #38d5ffaa}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+</style>
 </head>
 <body>
 <main>
+<header>J.A.R.V.I.S.<small>● sistema online</small></header>
 <div id="core"><canvas id="waves" width="500" height="500" aria-hidden="true"></canvas><button id="orb" aria-label="Falar com o Jarvis">.</button></div>
 <div id="st">Toque no núcleo para falar</div>
 <div class="row"><select class="b" id="cv" aria-label="Conversas" style="flex:1;min-width:0"></select><button class="b" id="nova">+ Nova conversa</button></div>
@@ -69,6 +94,19 @@ $('foto').onchange=async()=>{
  if(fotos.length){$('anexar').textContent='📷 '+fotos.length;inp.placeholder='Pergunte sobre as fotos…'}
  $('previa').textContent='';fotos.forEach(b=>{miniatura(b,$('previa'));$('previa').lastChild.style.maxHeight='60px'});
 };
+async function criar(prompt,el){
+ el.textContent='Renderizando imagem…';el.classList.add('gerando');state('pensando','Criando…');
+ try{
+  const r=await api('/api/img',{prompt}),d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.erro||'erro '+r.status);
+  const src='data:image/jpeg;base64,'+d.image,i=document.createElement('img'),a=document.createElement('a');
+  i.src=src;i.alt='Imagem criada';i.style.cssText='display:block;width:100%;max-width:420px;border-radius:10px';
+  i.onload=()=>log.scrollTop=log.scrollHeight;
+  a.href=src;a.download='jarvis.jpg';a.textContent='⬇ Salvar imagem';a.style.color='var(--ac)';
+  el.textContent='';el.append(i,a);speak('Imagem pronta, senhor.');
+ }catch(e){el.textContent='Não consegui criar a imagem: '+e.message;state('');if(ligado)listen()}
+ el.classList.remove('gerando');
+}
 function musica(text){
  const t=text.trim().replace(/[.!?]+$/,'').replace(/^(jarvis|ei|ok)[,!.]?\s+/i,'').replace(/^(por favor[, ]+)?(você )?(pode |consegue |poderia )?(me )?/i,'');
  const m=t.match(/^(toca|toque|tocar|coloca|coloque|colocar|bota|bote|botar|põe|ponha|quero ouvir|quero escutar)\s+(.+)$/i);
@@ -128,6 +166,8 @@ async function ask(text){
   const d=await r.json();
   const p=d.text.match(/TOCAR:\s*([^\n]+)/i);
   if(p){const q=p[1].replace(/[*"“”]/g,'').trim();el.textContent='Procurando “'+q+'” no YouTube Music… ';hist.push({role:'assistant',content:'TOCAR: '+q});salvar();busy=false;state('');tocarMusica(q,el);return}
+  const g=d.text.match(/IMAGEM:\s*([^\n]+)/i);
+  if(g){hist.push({role:'assistant',content:'IMAGEM: '+g[1]});salvar();await criar(g[1],el);busy=false;return}
   el.textContent=d.text;log.scrollTop=log.scrollHeight;
   hist.push({role:'assistant',content:d.text});salvar();
   busy=false;speak(d.text);
