@@ -9,7 +9,7 @@ canvas{display:block;width:100%;height:100%}
 #mic{left:12px;bottom:12px;color:#ffd98a;cursor:pointer}
 </style></head><body>
 <canvas id="c" aria-label="Projeto"></canvas>
-<div class="p" id="st">Oficina pronta. Ative o sistema e diga: “Jarvis, faça um projeto de carro com 10 camadas”.</div>
+<div class="p" id="st">Oficina v3 pronta. Ative o sistema e diga: “Jarvis, faça um projeto de carro com 10 camadas”.</div>
 <a class="p" id="voltar" href="/">💬 Conversa</a>
 <div class="p" id="rel"></div>
 <video class="p" id="cam" autoplay muted playsinline></video>
@@ -167,7 +167,7 @@ function corpo(max){
 async function criar(t){
  if(ocupado)return;
  const n=+(t.match(/(\d+)\s*camadas/)?.[1]||(/dez camadas/.test(t)?10:0));
- if(/corpo|humano/.test(t)){proj=corpo(n?Math.min(n,8):8);fora=[];sel=aberta=null;zoom=1;alvo=.3;$('rel').style.display='none';return fala(n>8?'O corpo tem no máximo 8 camadas, senhor.':'Projeto pronto.')}
+ if(/corpo|human|anatomi|esqueleto|pessoa/.test(t)){proj=corpo(n?Math.min(n,8):8);fora=[];sel=aberta=null;zoom=1;alvo=.3;$('rel').style.display='none';return fala(n>8?'O corpo tem no máximo 8 camadas, senhor.':'Projeto pronto.')}
  fala('Montando o projeto, senhor.');const d=await ia('projeto',t,n);
  if(d?.partes){proj=d;fora=[];sel=aberta=null;zoom=1;$('rel').style.display='none';fala(d.aviso||'Projeto pronto.')}
 }
