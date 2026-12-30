@@ -1,0 +1,176 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jarvis • Oficina</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#050a0c;color:#ffd98a;font:14px system-ui}
+canvas{display:block;width:100%;height:100%}
+.p{position:fixed;background:#081214dd;border:1px solid #d9a44155;border-radius:8px;padding:10px 14px}
+#st{left:12px;top:12px;max-width:60%}#cam{right:12px;bottom:12px;width:220px;padding:0;transform:scaleX(-1)}
+#rel{right:12px;top:64px;width:min(380px,80%);max-height:55%;overflow:auto;white-space:pre-wrap;display:none}
+#voltar{right:12px;top:12px;color:#38d5ff;text-decoration:none}
+#mic{left:12px;bottom:12px;color:#ffd98a;cursor:pointer}
+</style></head><body>
+<canvas id="c" aria-label="Projeto"></canvas>
+<div class="p" id="st">Oficina pronta. Ative o sistema e diga: “Jarvis, faça um projeto de carro com 10 camadas”.</div>
+<a class="p" id="voltar" href="/">💬 Conversa</a>
+<div class="p" id="rel"></div>
+<video class="p" id="cam" autoplay muted playsinline></video>
+<button class="p" id="mic">⚡ Ativar voz e câmera</button>
+<script type="module">
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),video=$('cam');
+const msg=t=>$('st').textContent=t;
+const fala=t=>{msg(t);speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.pitch=.8;speechSynthesis.speak(u)};
+let proj=null,yaw=.6,alvo=.6,zoom=1,fora=[],sel=null,aberta=null,itens=[],abre=0,ocupado=false,W,H,segs=[];
+const tam=()=>{W=c.width=innerWidth;H=c.height=innerHeight};addEventListener('resize',tam);tam();
+
+function linhas(f){
+ const [x,y,z]=f.p,L=[];
+ if(f.t==='cyl'){
+  const anel=d=>Array.from({length:21},(_,i)=>{const a=i/20*6.283,u=Math.cos(a)*f.r,v=Math.sin(a)*f.r;return f.eixo==='x'?[x+d,y+u,z+v]:f.eixo==='z'?[x+u,y+v,z+d]:[x+u,y+d,z+v]});
+  const A=anel(-f.h/2),B=anel(f.h/2);for(let i=0;i<20;i++){L.push([A[i],A[i+1]],[B[i],B[i+1]]);if(i%5==0)L.push([A[i],B[i]])}
+ }else{
+  const [w,h,d]=f.s,v=i=>[x+(i&1?w:-w)/2,y+(i&2?h:-h)/2,z+(i&4?d:-d)/2];
+  for(let i=0;i<8;i++)for(const b of[1,2,4])if(!(i&b))L.push([v(i),v(i|b)]);
+ }
+ return L;
+}
+function ver([x,y,z],dx=0){
+ const X=x*Math.cos(yaw)+z*Math.sin(yaw),Z=z*Math.cos(yaw)-x*Math.sin(yaw),k=Math.min(W,H)/14*zoom*(14/(14+Z*.5));
+ return[W/2+X*k+dx,H/2-(y-Z*.3)*k];
+}
+function traco(a,b,cor,l=1){g.strokeStyle=cor;g.lineWidth=l;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()}
+function nucleo(t,cx,cy,r){
+ g.save();g.translate(cx,cy);g.rotate(-.5);g.globalCompositeOperation='lighter';
+ const sp=ocupado?1.7:1;
+ for(let k=-4;k<=4;k++){
+  const R=r*(k?1-Math.abs(k)*.1:.3),x=k*r*.42*sp,vel=t*(k%2?1:-1)*(ocupado?3:1);
+  for(let i=0;i<70;i++){
+   const a=i/70*6.283+vel/(1+Math.abs(k)*.3),j=k?1+(i%3)*.08:(.4+(i*37%60)/60)*(1+.15*Math.sin(t*4+i));
+   g.fillStyle=i%11?(i%2?'#ffb233':'#ffe29a'):'#4fd8c4';
+   g.fillRect(x+Math.cos(a)*R*.4*j,Math.sin(a)*R*j,2.2,2.2);
+  }
+ }
+ g.restore();
+}
+function desenha(ms){
+ const t=ms/1000;g.clearRect(0,0,W,H);yaw+=(alvo-yaw)*.12;abre+=((aberta?1:0)-abre)*.1;segs=[];
+ if(!proj)nucleo(t,W/2,H/2,Math.min(W,H)*.22);
+ else{
+  nucleo(t,90,150,40);
+  for(const p of proj.partes){
+   if(fora.includes(p.camada))continue;
+   const on=p===sel,cor=on?'#ffe29a':aberta?'#d9a44133':'#d9a441';
+   for(const f of p.formas)for(const[a,b]of linhas(f)){const A=ver(a),B=ver(b);traco(A,B,cor,on?2.5:1);segs.push([A,B,p])}
+  }
+  if(aberta&&!fora.includes(aberta.camada)){
+   const n=itens.length,passo=Math.min(170,W*.8/n);
+   itens.forEach((nome,i)=>{
+    const dx=(i-(n-1)/2)*passo*abre,s=1-i/(n+2),cor=`hsl(${25+i*47},85%,65%)`,f0=aberta.formas[0],o=f0.p;
+    for(const f of aberta.formas)for(const par of linhas(f))traco(...par.map(q=>ver(q.map((v,j)=>o[j]+(v-o[j])*s),dx)),cor,1.5);
+    const[x]=ver(o,dx),y=H*.78+(i%2)*26;traco([x,ver(o)[1]],[x,y-14],cor+'',.5);g.fillStyle=cor;g.textAlign='center';g.fillText(nome,x,y);
+   });
+  }
+  g.textAlign='left';g.fillStyle='#ffd98a';g.fillText(`${proj.nome} • camadas visíveis: ${total()-fora.length}/${total()} • zoom ${zoom.toFixed(1)}x`,14,H-64);
+ }
+ requestAnimationFrame(desenha);
+}
+requestAnimationFrame(desenha);
+const total=()=>new Set(proj.partes.map(p=>p.camada)).size;
+
+c.onpointerdown=e=>{
+ let best=14;sel=null;
+ for(const[a,b,p]of segs){const vx=b[0]-a[0],vy=b[1]-a[1],k=Math.max(0,Math.min(1,((e.clientX-a[0])*vx+(e.clientY-a[1])*vy)/(vx*vx+vy*vy||1))),d=Math.hypot(e.clientX-a[0]-vx*k,e.clientY-a[1]-vy*k);if(d<best){best=d;sel=p}}
+ if(sel)msg('Selecionado: '+sel.nome);
+ let x=e.clientX;c.onpointermove=m=>{alvo+=(m.clientX-x)*.01;x=m.clientX};
+};
+onpointerup=()=>c.onpointermove=null;
+
+async function ia(modo,pedido,camadas){
+ ocupado=true;
+ try{const r=await fetch('/api/oficina',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({modo,pedido,camadas})}),d=await r.json();if(d.erro)throw d.erro;return d}
+ catch(e){fala('Não consegui: '+(e.message||e))}
+ finally{ocupado=false}
+}
+async function criar(t){
+ if(ocupado)return;
+ const n=+(t.match(/(\d+)\s*camadas/)?.[1]||(/dez camadas/.test(t)?10:5));
+ fala('Montando o projeto, senhor.');const d=await ia('projeto',t,n);
+ if(d?.partes){proj=d;fora=[];sel=aberta=null;zoom=1;$('rel').style.display='none';fala('Projeto pronto.')}
+}
+async function relatorio(){
+ if(!sel)return fala('Selecione uma peça primeiro, senhor.');
+ if(ocupado)return;
+ msg('Escrevendo relatório…');const p=sel,d=await ia('relatorio',`${p.nome} de ${proj.nome}`);
+ if(d?.texto){$('rel').textContent=p.nome.toUpperCase()+'\n\n'+d.texto+'\n\n(Para fechar, clique aqui.)';$('rel').style.display='block';fala('Relatório pronto.')}
+}
+$('rel').onclick=()=>$('rel').style.display='none';
+async function abrir(){
+ if(!sel)return fala('Selecione uma peça primeiro, senhor.');
+ if(ocupado||aberta===sel)return;
+ const p=sel,d=await ia('abrir',`${p.nome} de ${proj.nome}`);
+ if(d?.itens){itens=d.itens;aberta=p;abre=0;msg(p.nome+' aberta.')}
+}
+function camada(tira){
+ if(!proj)return;
+ if(tira){const v=proj.partes.map(p=>p.camada).filter(n=>!fora.includes(n));if(!v.length)return;fora.push(Math.min(...v))}else if(!fora.pop())return;
+ msg(tira?'Camada retirada.':'Camada recolocada.');
+}
+
+const d2=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*.5625);
+let trava=0,hist=[],losango=0,dist0=0,par=null,precisaSoltar=false,historicoG=[];
+function pose(h){
+ const e=i=>d2(h[i],h[0])>d2(h[i-2],h[0])*1.2,[i,m,a,n]=[8,12,16,20].map(e);
+ return i&&m&&a&&n?'aberta':i&&m&&!a&&!n?'dois':!m&&!a&&!n?'pinca':'';
+}
+function gestos(mãos,agora){
+ const P=mãos.map(pose);
+ if(mãos.length===2){
+  hist=[];
+  const[A,B]=mãos,s=(d2(A[0],A[9])+d2(B[0],B[9]))/2,pontas=d2(A[8],B[8]),entre=d2(A[0],B[0]);
+  const diamante=pontas<s*.6&&d2(A[4],B[4])<s*.6&&d2(A[4],A[8])>s*.8&&d2(B[4],B[8])>s*.8;
+  if(diamante){dist0=0;par=null;losango||=agora;if(agora-losango>900&&agora>trava){trava=agora+4000;relatorio()}return}
+  losango=0;
+  if(P[0]==='dois'&&P[1]==='dois'){
+   dist0=0;
+   if(!par){if(pontas<s*1.2)par={junto:true,d:entre};else par={junto:false,d:entre}}
+   else if(par.junto&&entre-par.d>s*2){par=null;trava=agora+1200;abrir()}
+   else if(!par.junto&&par.d-entre>s*2){par=null;trava=agora+1200;aberta=null;msg('Peça fechada.')}
+   return;
+  }
+  par=null;
+  if(P[0]==='pinca'&&P[1]==='pinca'&&agora>trava){if(dist0)zoom=Math.max(.3,Math.min(5,zoom*(entre/dist0)**1.4));dist0=entre}else dist0=0;
+  return;
+ }
+ losango=0;dist0=0;par=null;
+ const h=mãos[0],p=P[0];
+ if(p!=='dois')precisaSoltar=false;
+ if(!h||(p!=='dois'&&p!=='aberta')){hist=[];return}
+ hist=hist.filter(q=>agora-q.t<700&&q.p===p);hist.push({t:agora,p,x:h[9].x,y:h[9].y});
+ if(agora<trava)return;
+ const i=hist[0],dx=h[9].x-i.x,dy=h[9].y-i.y;
+ if(p==='dois'&&!precisaSoltar&&Math.abs(dy)>.22){camada(dy<0);precisaSoltar=true;trava=agora+900;hist=[]}
+ else if(p==='aberta'&&Math.abs(dx)>.2&&Math.abs(h[9].x-.5)<Math.abs(i.x-.5)){alvo+=(dx<0?-1:1)*Math.PI/4;trava=agora+900;hist=[]}
+}
+
+async function camera(){
+ try{
+  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720}});await video.play();
+  const V='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {FilesetResolver,HandLandmarker}=await import(V+'/vision_bundle.mjs');
+  const det=await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(V+'/wasm'),{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},runningMode:'VIDEO',numHands:2});
+  let ult=-1;(function laco(){if(video.currentTime!==ult){ult=video.currentTime;gestos(det.detectForVideo(video,performance.now()).landmarks,performance.now())}requestAnimationFrame(laco)})();
+  msg('Câmera e gestos ativos.');
+ }catch(e){msg('Câmera indisponível: '+e.message)}
+}
+function ouvir(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return msg('Voz indisponível. Use Chrome ou Edge.');
+ const r=new SR();r.lang='pt-BR';let fatal=false;
+ r.onresult=e=>{
+  const t=e.results[0][0].transcript.toLowerCase();if(speechSynthesis.speaking||!/j[aá]r?v[ie]s|jarbas/.test(t))return;
+  msg('Ouvi: '+t);
+  if(/relat[óo]rio/.test(t))relatorio();else if(/projeto|fa[çz]a|crie|monte/.test(t))criar(t);else fala('Diga: faça um projeto, ou relatório.');
+ };
+ r.onerror=e=>fatal=/not-allowed|service|audio/.test(e.error);
+ r.onend=()=>fatal?msg('Permita o microfone.'):setTimeout(ouvir,400);
+ r.start();
+}
+$('mic').onclick=()=>{$('mic').hidden=true;camera();ouvir()};
+</script></body></html>
