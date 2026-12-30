@@ -96,14 +96,15 @@ async function criar(t){
  if(d?.partes){proj=d;fora=[];sel=aberta=null;zoom=1;$('rel').style.display='none';fala('Projeto pronto.')}
 }
 async function relatorio(){
- if(!sel)return fala('Selecione uma peça primeiro, senhor.');
+ if(!proj)return fala('Crie um projeto primeiro, senhor.');
+ if(!sel)return msg('Clique em uma peça antes do relatório.');
  if(ocupado)return;
  msg('Escrevendo relatório…');const p=sel,d=await ia('relatorio',`${p.nome} de ${proj.nome}`);
  if(d?.texto){$('rel').textContent=p.nome.toUpperCase()+'\n\n'+d.texto+'\n\n(Para fechar, clique aqui.)';$('rel').style.display='block';fala('Relatório pronto.')}
 }
 $('rel').onclick=()=>$('rel').style.display='none';
 async function abrir(){
- if(!sel)return fala('Selecione uma peça primeiro, senhor.');
+ if(!sel)return msg('Clique em uma peça antes de abrir.');
  if(ocupado||aberta===sel)return;
  const p=sel,d=await ia('abrir',`${p.nome} de ${proj.nome}`);
  if(d?.itens){itens=d.itens;aberta=p;abre=0;msg(p.nome+' aberta.')}
@@ -121,6 +122,7 @@ function pose(h){
  return i&&m&&a&&n?'aberta':i&&m&&!a&&!n?'dois':!m&&!a&&!n?'pinca':'';
 }
 function gestos(mãos,agora){
+ if(!proj||ocupado){hist=[];par=null;losango=0;dist0=0;return}
  const P=mãos.map(pose);
  if(mãos.length===2){
   hist=[];
